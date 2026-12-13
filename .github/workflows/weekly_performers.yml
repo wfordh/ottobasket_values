@@ -17,4 +17,4 @@ jobs:
       env: 
           SERVICE_BLOB: ${{ secrets.SERVICE_BLOB }}
           DISCOURSE_API_KEY: ${{ secrets.DISCOURSE_API_KEY }}
-      run: python3 analysis/weekly_performers.py
+      run: python3 analysis/weekly_performers.py --is-prod
