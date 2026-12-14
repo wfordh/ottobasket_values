@@ -2,6 +2,7 @@
 Need to update FIRST_DAY_OF_SEASON, LAST_DAY_OF_SEASON, and topic_id before every season.
 """
 
+import argparse
 import logging
 import os
 import sys
@@ -19,6 +20,13 @@ from leagues import get_average_values, get_league_leaderboard  # type: ignore
 from utils import clean_avg_vals_df  # type: ignore
 
 logging.basicConfig(level=logging.INFO)
+
+parser = argparse.ArgumentParser()
+
+is_prod = parser.add_argument(
+    "--is-prod",
+    action=argparse.BooleanOptionalAction,
+)
 
 LEAGUE_ID = 39  # must be trad points league
 
@@ -42,6 +50,9 @@ def discourse_img_upload(
 
 
 def main():
+    args = parser.parse_args()
+    command_args = dict(vars(args))
+    is_prod = command_args.get("is_prod", False)
     sheet_key = "15clwCO60P7lIxJU8B91tRRRZA7X0g7-tTqdnc-K1pa0"
     today = date.today().strftime("%Y-%m-%d")
     last_week = (date.today() - timedelta(days=7)).strftime("%Y-%m-%d")
@@ -119,8 +130,6 @@ def main():
 
     comp_stat_values.fillna(0, inplace=True)
 
-    ### do some sort of formatting for the selected players?
-    ### how do I deliver the results? another google sheet? slack? email?
     gt_best = (
         GT(
             comp_stat_values.sort_values(
@@ -196,8 +205,6 @@ def main():
             )
         )
     )
-
-    # gt_best.save("analysis/images/weekly_performers_best.png")
 
     gt_diff = (
         GT(
@@ -275,8 +282,6 @@ def main():
             )
         )
     )
-
-    # gt_diff.save("analysis/images/weekly_performers_diff.png")
 
     gt_fa = (
         GT(
@@ -356,41 +361,45 @@ def main():
         )
     )
 
-    # gt_fa.save("analysis/images/weekly_performers_free_agents.png")
+    if is_prod:
+        logging.info("Creating the Discourse client object.")
+        client = Discourse(
+            base_url="https://community.ottoneu.com",
+            username="higginsford",
+            api_key=os.environ.get("DISCOURSE_API_KEY", None),
+        )
 
-    logging.info("Creating the Discourse client object.")
-    client = Discourse(
-        base_url="https://community.ottoneu.com",
-        username="higginsford",
-        api_key=os.environ.get("DISCOURSE_API_KEY", None),
-    )
+        assert client.api_key
+        topic_id = 17341
+        logging.info("Making the tempfiles to save the tables to as images.")
 
-    assert client.api_key
-    topic_id = 17341
-    logging.info("Making the tempfiles to save the tables to as images.")
+        fp_best = tempfile.NamedTemporaryFile(suffix=".png")
+        gt_best.save(fp_best.name)
 
-    fp_best = tempfile.NamedTemporaryFile(suffix=".png")
-    gt_best.save(fp_best.name)
+        fp_fa = tempfile.NamedTemporaryFile(suffix=".png")
+        gt_fa.save(fp_fa.name)
 
-    fp_fa = tempfile.NamedTemporaryFile(suffix=".png")
-    gt_fa.save(fp_fa.name)
+        fp_diff = tempfile.NamedTemporaryFile(suffix=".png")
+        gt_diff.save(fp_diff.name)
 
-    fp_diff = tempfile.NamedTemporaryFile(suffix=".png")
-    gt_diff.save(fp_diff.name)
+        logging.info("Uploading the images to Discourse")
+        response_best = discourse_img_upload(client, fp_best)
+        response_diff = discourse_img_upload(client, fp_diff)
+        response_fa = discourse_img_upload(client, fp_fa)
 
-    logging.info("Uploading the images to Discourse")
-    response_best = discourse_img_upload(client, fp_best)
-    response_diff = discourse_img_upload(client, fp_diff)
-    response_fa = discourse_img_upload(client, fp_fa)
+        content = f"![image|781x506]({response_best['short_url']})\n\n![image|781x506]({response_diff['short_url']})\n\n![image|781x506]({response_fa['short_url']})"
+        data = {"topic_id": topic_id, "raw": content}
+        logging.info("Posting to Discourse")
+        client.posts.json.post(data)
 
-    content = f"![image|781x506]({response_best['short_url']})\n\n![image|781x506]({response_diff['short_url']})\n\n![image|781x506]({response_fa['short_url']})"
-    data = {"topic_id": topic_id, "raw": content}
-    logging.info("Posting to Discourse")
-    client.posts.json.post(data)
+        fp_best.close()
+        fp_fa.close()
+        fp_diff.close()
 
-    fp_best.close()
-    fp_fa.close()
-    fp_diff.close()
+    else:
+        logging.info(
+            "Test run - not posting to Discourse. If you wish to post, please use --is-prod."
+        )
 
 
 if __name__ == "__main__":
