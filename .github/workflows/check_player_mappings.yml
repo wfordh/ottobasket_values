@@ -3,6 +3,7 @@ name: Check Player Mappings
 on: 
   schedule:
     - cron: '4 0 10 1,2,3,4,5,9,10,11,12 *'
+      timezone: "America/Los_Angeles"
 
 jobs:
   build:

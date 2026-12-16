@@ -3,6 +3,7 @@ name: Leagues Info Run
 on: #push
   schedule:
     - cron: 5 4 15 5,8,9,10,11 * 
+      timezone: "America/Los_Angeles"
 
 jobs:
   build:
